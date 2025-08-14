@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>URL Shortener</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r148/three.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+        }
+        canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            z-index: -1;
+        }
+        
+        .loader {
+            width: 20px;
+            height: 20px;
+            border: 2px solid rgba(255, 255, 255, 0.3);
+            border-top: 2px solid #ffffff;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .glassmorphism {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(20px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            box-shadow: 0 25px 45px rgba(0, 0, 0, 0.1);
+        }
+        
+        .input-glow:focus {
+            box-shadow: 0 0 20px rgba(59, 130, 246, 0.3);
+        }
+        
+        .button-glow {
+            box-shadow: 0 10px 25px rgba(59, 130, 246, 0.2);
+        }
+        
+        .button-glow:hover {
+            box-shadow: 0 15px 35px rgba(59, 130, 246, 0.4);
+        }
+        
+        .fade-in {
+            animation: fadeIn 0.8s ease-out;
+        }
+        
+        @keyframes fadeIn {
+            from {
+                opacity: 0;
+                transform: translateY(20px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .pulse {
+            animation: pulse 2s infinite;
+        }
+        
+        @keyframes pulse {
+            0%, 100% {
+                transform: scale(1);
+            }
+            50% {
+                transform: scale(1.05);
+            }
+        }
+        
+        .gradient-text {
+            background: linear-gradient(45deg, #3b82f6, #8b5cf6, #06b6d4);
+            background-size: 200% 200%;
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            animation: gradientShift 3s ease infinite;
+        }
+        
+        @keyframes gradientShift {
+            0%, 100% { background-position: 0% 50%; }
+            50% { background-position: 100% 50%; }
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen bg-gradient-to-br from-purple-900 via-blue-900 to-indigo-900">
+
+    <div class="glassmorphism rounded-2xl p-10 w-full max-w-lg fade-in">
+        <div class="text-center mb-8">
+            <h1 class="text-4xl font-bold gradient-text mb-2">🚀 URL Shortener</h1>
+            <p class="text-white/70 text-sm">Transform long URLs into short, shareable links</p>
+        </div>
+
+        <form method="POST" class="space-y-6" id="urlForm">
+            {% csrf_token %}
+            <div class="relative">
+                <input 
+                    type="url" 
+                    name="original_url" 
+                    placeholder="Paste your long URL here..." 
+                    class="w-full px-6 py-4 rounded-xl border-2 border-white/20 focus:outline-none focus:border-blue-400 input-glow bg-white/10 placeholder-white/50 text-white text-lg transition-all duration-300" 
+                    required
+                    id="urlInput">
+                <div class="absolute right-4 top-1/2 transform -translate-y-1/2">
+                    <svg class="w-6 h-6 text-white/40" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1"></path>
+                    </svg>
+                </div>
+            </div>
+            
+            <button 
+                type="submit" 
+                class="w-full bg-gradient-to-r from-blue-500 via-purple-500 to-pink-500 text-white py-4 rounded-xl font-bold text-lg button-glow transform hover:scale-[1.02] transition-all duration-300 relative overflow-hidden group"
+                id="submitBtn">
+                <span class="relative z-10 flex items-center justify-center" id="btnContent">
+                    <svg class="w-5 h-5 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 10V3L4 14h7v7l9-11h-7z"></path>
+                    </svg>
+                    ✨ Shorten Now
+                </span>
+                <span class="hidden items-center justify-center" id="loadingContent">
+                    <div class="loader mr-3"></div>
+                    Processing...
+                </span>
+                <div class="absolute inset-0 bg-gradient-to-r from-pink-500 via-purple-500 to-blue-500 opacity-0 group-hover:opacity-100 transition-opacity duration-300"></div>
+            </button>
+        </form>
+
+        {% if short_url %}
+        <div class="mt-8 p-6 bg-white/5 rounded-xl border border-white/10 fade-in">
+            <div class="flex items-center justify-between mb-4">
+                <p class="text-white/90 font-medium">Your shortened URL:</p>
+                <div class="flex space-x-2">
+                    <button onclick="copyToClipboard('{{ short_url }}')" class="px-3 py-1 bg-green-500/20 hover:bg-green-500/30 rounded-lg text-green-300 text-sm transition-colors duration-200 flex items-center">
+                        <svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path>
+                        </svg>
+                        Copy
+                    </button>
+                </div>
+            </div>
+            <div class="p-4 bg-black/20 rounded-lg">
+                <a href="{{ short_url }}" target="_blank" 
+                   class="text-blue-300 hover:text-blue-200 transition-colors duration-200 break-all font-mono text-lg">
+                   {{ short_url }}
+                </a>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <script>
+        // THREE.JS BACKGROUND PARTICLES
+        const scene = new THREE.Scene();
+        const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+        const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setClearColor(0x000000, 0);
+        document.body.appendChild(renderer.domElement);
+
+        // Create multiple particle systems for depth
+        const particleSystems = [];
+        const particleColors = [0x3b82f6, 0x8b5cf6, 0x06b6d4, 0x10b981];
+        
+        for (let system = 0; system < 3; system++) {
+            const particlesGeometry = new THREE.BufferGeometry();
+            const particlesCount = 200;
+            const posArray = new Float32Array(particlesCount * 3);
+
+            for (let i = 0; i < particlesCount * 3; i++) {
+                posArray[i] = (Math.random() - 0.5) * (15 + system * 5);
+            }
+
+            particlesGeometry.setAttribute('position', new THREE.BufferAttribute(posArray, 3));
+            const particlesMaterial = new THREE.PointsMaterial({ 
+                size: 0.02 + system * 0.01, 
+                color: particleColors[system],
+                transparent: true,
+                opacity: 0.6 - system * 0.1
+            });
+            const particlesMesh = new THREE.Points(particlesGeometry, particlesMaterial);
+            scene.add(particlesMesh);
+            particleSystems.push(particlesMesh);
+        }
+
+        camera.position.z = 3;
+
+        function animate() {
+            requestAnimationFrame(animate);
+            
+            particleSystems.forEach((system, index) => {
+                system.rotation.y += 0.001 * (1 + index * 0.3);
+                system.rotation.x += 0.0005 * (1 + index * 0.2);
+            });
+            
+            renderer.render(scene, camera);
+        }
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // Form submission with loading state
+        document.getElementById('urlForm').addEventListener('submit', function(e) {
+            const submitBtn = document.getElementById('submitBtn');
+            const btnContent = document.getElementById('btnContent');
+            const loadingContent = document.getElementById('loadingContent');
+            
+            // Show loading state
+            btnContent.classList.add('hidden');
+            loadingContent.classList.remove('hidden');
+            loadingContent.classList.add('flex');
+            submitBtn.disabled = true;
+            submitBtn.classList.add('opacity-75', 'cursor-not-allowed');
+        });
+
+        // Copy to clipboard function
+        function copyToClipboard(text) {
+            navigator.clipboard.writeText(text).then(function() {
+                // Show success feedback
+                const button = event.target.closest('button');
+                const originalText = button.innerHTML;
+                button.innerHTML = '<svg class="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"></path></svg>Copied!';
+                button.classList.remove('bg-green-500/20', 'hover:bg-green-500/30');
+                button.classList.add('bg-green-500/40');
+                
+                setTimeout(() => {
+                    button.innerHTML = originalText;
+                    button.classList.remove('bg-green-500/40');
+                    button.classList.add('bg-green-500/20', 'hover:bg-green-500/30');
+                }, 2000);
+            }).catch(function(err) {
+                console.error('Could not copy text: ', err);
+            });
+        }
+
+        // Add input focus effects
+        document.getElementById('urlInput').addEventListener('focus', function() {
+            this.parentElement.classList.add('pulse');
+        });
+
+        document.getElementById('urlInput').addEventListener('blur', function() {
+            this.parentElement.classList.remove('pulse');
+        });
+    </script>
+</body>
+</html>
